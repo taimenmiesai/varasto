@@ -1,0 +1,208 @@
+/**
+ * Varasto – Google Apps Script -verkkosovellus.
+ * Tuotteet tallennetaan tämän laskentataulukon välilehdelle "Tuotteet",
+ * kuvat Google Driven kansioon "varasto".
+ */
+
+var SHEET_NAME = 'Tuotteet';
+var FOLDER_NAME = 'varasto';
+var HEADERS = ['ID', 'Nimi', 'Hylly', 'Hyllypaikka', 'Määrä', 'Väri', 'Kuva', 'Kuvan ID', 'Lisätty', 'Muokattu', 'Pikkukuva'];
+var COL = { id: 1, name: 2, shelf: 3, slot: 4, qty: 5, color: 6, photoUrl: 7, photoId: 8, created: 9, updated: 10, thumb: 11 };
+
+function doGet() {
+  setup_();
+  return HtmlService.createHtmlOutputFromFile('Index')
+    .setTitle('Varasto')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover')
+    .setFaviconUrl('https://fonts.gstatic.com/s/i/materialicons/inventory_2/v6/24px.svg');
+}
+
+/** Aja tämä kerran editorista, jos haluat luoda välilehden ja kansion etukäteen. */
+function setup() {
+  setup_();
+  SpreadsheetApp.getActiveSpreadsheet().toast('Valmis: välilehti "' + SHEET_NAME + '" ja Drive-kansio "' + FOLDER_NAME + '".');
+}
+
+// ---------- Kutsut käyttöliittymästä ----------
+
+function listProducts() {
+  var sheet = getSheet_();
+  var last = sheet.getLastRow();
+  if (last < 2) return [];
+  var rows = sheet.getRange(2, 1, last - 1, HEADERS.length).getValues();
+  return rows.filter(function (r) { return r[0] !== ''; }).map(rowToProduct_);
+}
+
+/**
+ * Lisää tai päivittää tuotteen.
+ * p = { id?, name, shelf, slot, qty, color }
+ * photo = { base64, thumb } tai null (base64 = JPEG ilman data:-etuliitettä, thumb = data-URL)
+ */
+function saveProduct(p, photo) {
+  var name = String(p.name || '').trim();
+  var shelf = String(p.shelf || '').trim();
+  var qty = parseInt(p.qty, 10);
+  if (!name) throw new Error('Nimi puuttuu');
+  if (!shelf) throw new Error('Hylly puuttuu');
+  if (!(qty >= 0)) throw new Error('Määrä ei kelpaa');
+
+  // Kuva tallennetaan ennen lukitusta, koska Drive-lähetys voi kestää.
+  var newFile = null;
+  if (photo && photo.base64) {
+    var bytes = Utilities.base64Decode(photo.base64);
+    var fileName = safeName_(name) + '_' + Utilities.formatDate(new Date(), 'Europe/Helsinki', 'yyyyMMdd-HHmmss') + '.jpg';
+    newFile = getFolder_().createFile(Utilities.newBlob(bytes, 'image/jpeg', fileName));
+  }
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheet = getSheet_();
+    var now = new Date();
+    var row = p.id ? findRow_(sheet, p.id) : -1;
+    var oldPhotoId = '';
+    var values;
+    if (row > 0) {
+      values = sheet.getRange(row, 1, 1, HEADERS.length).getValues()[0];
+      oldPhotoId = values[COL.photoId - 1];
+    } else {
+      values = new Array(HEADERS.length).fill('');
+      values[COL.id - 1] = Utilities.getUuid();
+      values[COL.created - 1] = now;
+    }
+    values[COL.name - 1] = name;
+    values[COL.shelf - 1] = shelf;
+    values[COL.slot - 1] = String(p.slot || '').trim();
+    values[COL.qty - 1] = qty;
+    values[COL.color - 1] = String(p.color || '').trim();
+    values[COL.updated - 1] = now;
+    if (newFile) {
+      values[COL.photoUrl - 1] = newFile.getUrl();
+      values[COL.photoId - 1] = newFile.getId();
+      values[COL.thumb - 1] = photo.thumb || '';
+    }
+    if (row > 0) {
+      sheet.getRange(row, 1, 1, HEADERS.length).setValues([values]);
+    } else {
+      sheet.appendRow(values);
+    }
+    if (newFile && oldPhotoId) trashFile_(oldPhotoId);
+    return rowToProduct_(values);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function changeQty(id, delta) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheet = getSheet_();
+    var row = findRow_(sheet, id);
+    if (row < 0) throw new Error('Tuotetta ei löytynyt');
+    var cell = sheet.getRange(row, COL.qty);
+    var qty = Math.max(0, (parseInt(cell.getValue(), 10) || 0) + Number(delta));
+    cell.setValue(qty);
+    sheet.getRange(row, COL.updated).setValue(new Date());
+    return qty;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function deleteProduct(id) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sheet = getSheet_();
+    var row = findRow_(sheet, id);
+    if (row < 0) return false;
+    var photoId = sheet.getRange(row, COL.photoId).getValue();
+    sheet.deleteRow(row);
+    if (photoId) trashFile_(photoId);
+    return true;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Palauttaa täysikokoisen kuvan data-URL:na muokkausnäkymää varten. */
+function getPhoto(fileId) {
+  var blob = DriveApp.getFileById(fileId).getBlob();
+  return 'data:' + blob.getContentType() + ';base64,' + Utilities.base64Encode(blob.getBytes());
+}
+
+// ---------- Apufunktiot ----------
+
+function setup_() {
+  getSheet_();
+  getFolder_();
+}
+
+function getSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(SHEET_NAME, 0);
+    sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]).setFontWeight('bold');
+    sheet.setFrozenRows(1);
+    // Hylly ja hyllypaikka tekstinä, jotta esim. "03" ei muutu numeroksi 3.
+    sheet.getRange('C:D').setNumberFormat('@');
+    sheet.hideColumns(COL.id);
+    sheet.hideColumns(COL.photoId);
+    sheet.hideColumns(COL.thumb);
+  }
+  return sheet;
+}
+
+function getFolder_() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('FOLDER_ID');
+  if (id) {
+    try {
+      var f = DriveApp.getFolderById(id);
+      if (!f.isTrashed()) return f;
+    } catch (e) { /* kansio poistettu, etsitään uudelleen */ }
+  }
+  var it = DriveApp.getFoldersByName(FOLDER_NAME);
+  var folder = null;
+  while (it.hasNext()) {
+    var c = it.next();
+    if (!c.isTrashed()) { folder = c; break; }
+  }
+  if (!folder) folder = DriveApp.createFolder(FOLDER_NAME);
+  props.setProperty('FOLDER_ID', folder.getId());
+  return folder;
+}
+
+function findRow_(sheet, id) {
+  var last = sheet.getLastRow();
+  if (last < 2) return -1;
+  var ids = sheet.getRange(2, COL.id, last - 1, 1).getValues();
+  for (var i = 0; i < ids.length; i++) {
+    if (ids[i][0] === id) return i + 2;
+  }
+  return -1;
+}
+
+function rowToProduct_(r) {
+  return {
+    id: String(r[COL.id - 1]),
+    name: String(r[COL.name - 1]),
+    shelf: String(r[COL.shelf - 1]),
+    slot: String(r[COL.slot - 1]),
+    qty: Number(r[COL.qty - 1]) || 0,
+    color: String(r[COL.color - 1]),
+    photoUrl: String(r[COL.photoUrl - 1]),
+    photoId: String(r[COL.photoId - 1]),
+    thumb: String(r[COL.thumb - 1])
+  };
+}
+
+function trashFile_(id) {
+  try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* jo poistettu */ }
+}
+
+function safeName_(s) {
+  return String(s).replace(/[\\\/:*?"<>|#%]+/g, '_').replace(/\s+/g, '_').slice(0, 40) || 'tuote';
+}

@@ -1,92 +1,87 @@
 # Varasto
 
-Puhelimella toimiva varastonhallinta. Tuotteelle tallennetaan **nimi, kuva, hylly, hyllypaikka, määrä ja väri**.
-Kuvat ja tuotelista tallennetaan kirjautuneen käyttäjän **Google Driveen kansioon `varasto`**
-(kansio luodaan automaattisesti ensimmäisellä kirjautumisella).
+Puhelimella toimiva varastonhallinta, joka on tehty **Google Sheetsin ja Apps Scriptin** päälle.
+Google Cloud -projektia, API-avaimia tai OAuth-asetuksia ei tarvita.
+
+- Tuotteet tallentuvat Google Sheets -taulukon välilehdelle **Tuotteet**
+  (nimi, hylly, hyllypaikka, määrä, väri, linkki kuvaan)
+- Kuvat tallentuvat Google Driven kansioon **varasto** (luodaan automaattisesti, jos sitä ei ole)
 
 ## Ominaisuudet
 
 - Tuotteen lisäys: kuva puhelimen kameralla tai galleriasta, nimi, hylly, hyllypaikka, määrä, väri
-- Tuotelista, järjestetty hyllyn ja hyllypaikan mukaan, pikkukuvat
+- Tuotelista hyllyn ja hyllypaikan mukaan järjestettynä, pikkukuvien kanssa
 - Haku nimellä, hyllyllä, hyllypaikalla tai värillä
 - Määrän muutos suoraan listasta (− / +)
-- Tuotteen muokkaus ja poisto (poistettu kuva menee Driven roskakoriin)
-- Voi lisätä puhelimen kotinäytölle (selaimen valikko → "Lisää kotivalikkoon")
+- Tuotteen muokkaus ja poisto (vanha kuva siirtyy Driven roskakoriin)
+- Tuotteita voi katsoa ja muokata myös suoraan taulukossa
+
+## Asennus (noin 5 minuuttia, tehdään kerran)
+
+### 1. Luo taulukko
+
+1. Avaa [sheets.new](https://sheets.new) (luo uuden Google Sheets -taulukon).
+2. Nimeä taulukko esim. **Varasto**.
+
+### 2. Liitä skripti
+
+1. Valitse taulukon valikosta **Laajennukset → Apps Script**.
+2. Editoriin aukeaa tiedosto `Code.gs`. Poista sen sisältö ja liitä tilalle tämän repon tiedoston
+   [`apps-script/Code.gs`](apps-script/Code.gs) sisältö.
+3. Paina vasemmalla **Tiedostot**-kohdan **+** → **HTML**, ja anna nimeksi `Index`
+   (tarkalleen näin, editori lisää päätteen `.html` itse).
+4. Poista uuden tiedoston sisältö ja liitä tilalle tiedoston
+   [`apps-script/Index.html`](apps-script/Index.html) sisältö.
+5. Tallenna (💾 tai Ctrl+S).
+
+### 3. Anna oikeudet
+
+1. Valitse editorin yläpalkin funktiovalikosta **setup** ja paina **Suorita**.
+2. Google pyytää lupaa: **Tarkista luvat** → valitse tilisi.
+3. Jos näkyy "Google ei ole vahvistanut tätä sovellusta": paina **Lisäasetukset** →
+   **Siirry projektiin Varasto (ei turvallinen)** → **Salli**.
+   (Varoitus tulee, koska skripti on itse tehty eikä Googlen tarkastama. Skripti käyttää vain omaa taulukkoasi ja Driveasi.)
+4. Taulukkoon ilmestyy välilehti **Tuotteet** ja Driveen kansio **varasto**.
+
+### 4. Julkaise verkkosovelluksena
+
+1. Paina oikealta ylhäältä **Ota käyttöön → Uusi käyttöönotto**.
+2. Rattaan kuvakkeesta valitse tyypiksi **Verkkosovellus**.
+3. Asetukset:
+   - **Suorita käyttäjänä:** *Minä* (kaikki kuvat ja rivit tallentuvat sinun Driveesi ja taulukkoosi)
+   - **Kenellä on käyttöoikeus:**
+     - *Vain minä*, jos käytät sovellusta vain itse, tai
+     - *Kuka tahansa, jolla on Google-tili*, jos muutkin (esim. Jani) käyttävät sitä. Silloin kuka tahansa,
+       jolla on linkki, voi muokata varastoa, joten jaa linkki vain niille, joille se kuuluu.
+4. Paina **Ota käyttöön** ja kopioi **Verkkosovelluksen URL-osoite** (päättyy `/exec`).
+5. Avaa osoite puhelimella ja lisää se kotinäytölle (selaimen valikko → *Lisää kotivalikkoon* /
+   Safarissa *Jaa → Lisää Koti-valikkoon*).
+
+## Päivittäminen
+
+Kun koodi muuttuu, liitä uudet `Code.gs` ja `Index.html` editoriin ja valitse
+**Ota käyttöön → Hallinnoi käyttöönottoja → ✏️ → Versio: Uusi versio → Ota käyttöön**.
+Näin osoite pysyy samana.
 
 ## Miten tiedot tallentuvat
 
-Sovellus on pelkkä staattinen verkkosivu (HTML + JavaScript), palvelinta ei tarvita.
-Kaikki tieto on käyttäjän omassa Google Drivessa:
+Välilehti **Tuotteet**:
 
-```
-Oma Drive/
-└── varasto/
-    ├── tuotteet.json            ← tuotelista (nimi, hylly, paikka, määrä, väri, kuvan tunnus)
-    ├── Kansiruuvi_M6x20_54bd047c.jpg
-    └── ...
-```
+| Sarake | Sisältö |
+|---|---|
+| ID | Tuotteen tunniste (piilotettu) |
+| Nimi, Hylly, Hyllypaikka, Määrä, Väri | Tuotteen tiedot |
+| Kuva | Linkki kuvaan Drivessa |
+| Kuvan ID | Driven tiedostotunnus (piilotettu) |
+| Lisätty, Muokattu | Aikaleimat |
+| Pikkukuva | Pieni esikatselukuva listaa varten (piilotettu) |
 
-Kuvat pienennetään puhelimessa ennen lähetystä (pisin sivu 1600 px), jotta lähetys on nopea.
-
-### Kirjautuminen ja Drive-oikeudet
-
-Kirjautuminen tehdään Googlen omalla kirjautumisikkunalla (Google Identity Services).
-Sovellus pyytää vain oikeuden **`drive.file`**: se näkee ja muokkaa **ainoastaan itse luomiaan tiedostoja**,
-ei mitään muuta Drivessa. Tästä seuraa kaksi asiaa:
-
-- Jos Drivessa on jo käsin tehty `varasto`-kansio, sovellus ei näe sitä ja luo oman `varasto`-kansionsa.
-- Tiedot ovat sen Google-tilin Drivessa, jolla kirjaudutaan. Jos useamman ihmisen pitää nähdä sama varasto,
-  kirjautukaa samalla Google-tilillä.
-
-Kirjautuminen on voimassa noin tunnin kerrallaan; sen jälkeen Google kysyy tilin uudelleen.
-
-## Käyttöönotto (tehdään kerran)
-
-### 1. Google-tunnuksen luominen
-
-1. Avaa [Google Cloud Console](https://console.cloud.google.com/) ja luo uusi projekti (esim. "Varasto").
-2. **APIs & Services → Library**: hae **Google Drive API** ja paina **Enable**.
-3. **APIs & Services → OAuth consent screen** (Google Auth Platform):
-   - User type: **External**
-   - Sovelluksen nimi: Varasto, tukisähköposti: oma osoite
-   - Scopes: lisää `.../auth/drive.file`
-   - **Audience → Test users**: lisää kaikkien käyttäjien Google-osoitteet
-     (testitilassa vain listatut tilit pääsevät kirjautumaan; `drive.file` ei vaadi Googlen tarkastusta,
-     joten sovelluksen voi myöhemmin myös julkaista "In production" -tilaan).
-4. **APIs & Services → Credentials → Create credentials → OAuth client ID**:
-   - Application type: **Web application**
-   - **Authorized JavaScript origins**:
-     - `https://taimenmiesai.github.io`
-     - (paikallista testausta varten) `http://localhost:8000`
-   - Redirect URI -kenttää ei tarvita.
-5. Kopioi saatu **Client ID** (päättyy `.apps.googleusercontent.com`) tiedostoon `config.js`:
-
-   ```js
-   GOOGLE_CLIENT_ID: "1234567890-abc.apps.googleusercontent.com",
-   ```
-
-   Client ID ei ole salaisuus, se saa olla julkisessa repossa. Client secretiä ei tarvita eikä sitä saa lisätä.
-
-### 2. Julkaisu GitHub Pagesiin
-
-1. GitHubissa: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
-2. Jokainen push `main`-haaraan julkaisee sivun osoitteeseen
-   **https://taimenmiesai.github.io/varasto/**
-
-### Paikallinen testaus
-
-```sh
-python3 -m http.server 8000
-# avaa http://localhost:8000
-```
+Rivejä voi muokata suoraan taulukossa. Älä muuta ID-saraketta tai sarakkeiden järjestystä.
+Kuvat pienennetään puhelimessa ennen lähetystä (pisin sivu 1600 px).
 
 ## Tiedostot
 
 | Tiedosto | Sisältö |
 |---|---|
-| `index.html` | Sivun rakenne (kirjautuminen, lista, lomake) |
-| `app.js` | Käyttöliittymän logiikka, kuvien pienennys |
-| `drive.js` | Google-kirjautuminen ja Drive-kutsut |
-| `config.js` | Google Client ID ja kansion nimi |
-| `styles.css` | Mobiiliulkoasu |
-| `.github/workflows/pages.yml` | Julkaisu GitHub Pagesiin |
+| `apps-script/Code.gs` | Palvelinpuoli: taulukko, Drive-kansio, tallennus |
+| `apps-script/Index.html` | Mobiilikäyttöliittymä (HTML, CSS ja JavaScript samassa tiedostossa) |
