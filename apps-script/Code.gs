@@ -13,8 +13,7 @@ function doGet() {
   setup_();
   return HtmlService.createHtmlOutputFromFile('Index')
     .setTitle('Varasto')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover')
-    .setFaviconUrl('https://fonts.gstatic.com/s/i/materialicons/inventory_2/v6/24px.svg');
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover');
 }
 
 /** Aja tämä kerran editorista, jos haluat luoda välilehden ja kansion etukäteen. */
