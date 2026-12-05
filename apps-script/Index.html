@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+  <meta charset="utf-8">
+  <meta name="theme-color" content="#1f3a5f">
+  <base target="_top">
+  <title>Varasto</title>
+  <style>
+:root {
+  --bg: #f4f5f7;
+  --card: #fff;
+  --text: #1b1f24;
+  --muted: #5f6b7a;
+  --line: #dde1e6;
+  --brand: #1f3a5f;
+  --brand-2: #2d5a8f;
+  --danger: #b42318;
+  --radius: 12px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-text-size-adjust: 100%;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+[hidden] { display: none !important; }
+
+.topbar {
+  position: sticky; top: 0; z-index: 10;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
+  background: var(--brand); color: #fff;
+}
+.topbar h1 { margin: 0; font-size: 1.25rem; }
+.link { background: none; border: 0; color: inherit; font: inherit; text-decoration: underline; padding: 8px 0; }
+
+.view { max-width: 640px; margin: 0 auto; padding: 12px; }
+.card { background: var(--card); border-radius: var(--radius); padding: 16px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+.center { text-align: center; }
+.muted { color: var(--muted); }
+.error { color: var(--danger); }
+h2 { margin: 0 0 12px; font-size: 1.15rem; }
+
+button { font: inherit; cursor: pointer; touch-action: manipulation; }
+.primary, .secondary, .danger {
+  min-height: 48px; padding: 0 20px; border-radius: 10px; border: 1px solid transparent; font-weight: 600;
+}
+.primary { background: var(--brand); color: #fff; }
+.primary:active { background: var(--brand-2); }
+.primary:disabled { opacity: .6; }
+.secondary { background: #fff; border-color: var(--line); color: var(--text); }
+.danger { background: #fff; border-color: #f3c4c0; color: var(--danger); width: 100%; margin-top: 16px; }
+
+/* Haku */
+.searchbar { position: sticky; top: 60px; z-index: 5; padding: 4px 0 8px; background: var(--bg); }
+input, select {
+  width: 100%; min-height: 48px; padding: 10px 12px; font-size: 16px; /* 16px estää iOS-zoomauksen */
+  border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--text);
+}
+input:focus { outline: 2px solid var(--brand-2); outline-offset: 0; border-color: transparent; }
+
+/* Tuotelista */
+.products { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.product {
+  display: flex; align-items: center; gap: 8px;
+  background: var(--card); border-radius: var(--radius); padding: 8px; box-shadow: 0 1px 2px rgba(0,0,0,.06);
+}
+.product .open {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px;
+  background: none; border: 0; padding: 0; text-align: left; color: inherit;
+}
+.product .pic {
+  flex: none; width: 72px; padding: 0; border: 0; background: none; display: grid; place-items: center;
+}
+.product .pic img {
+  display: block; width: 72px; height: auto; max-height: 128px; object-fit: contain; border-radius: 6px;
+}
+.product .noimg {
+  width: 72px; height: 72px; border-radius: 8px; flex: none; background: #eef0f3;
+  display: grid; place-items: center; font-size: 28px;
+}
+.info { display: flex; flex-direction: column; min-width: 0; }
+.info .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.info .loc, .info .color { font-size: .9rem; color: var(--muted); }
+.info .date { font-size: .8rem; color: var(--muted); }
+.info .date:empty, .info .color:empty { display: none; }
+.form-date { margin: -8px 0 12px; font-size: .9rem; color: var(--muted); }
+.qty { display: flex; align-items: center; gap: 4px; flex: none; }
+.qty button {
+  width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: #fff; font-size: 1.25rem; line-height: 1;
+}
+.qty .n { min-width: 2.2ch; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.fab {
+  position: fixed; right: 20px; bottom: calc(20px + env(safe-area-inset-bottom));
+  width: 64px; height: 64px; border-radius: 50%; border: 0;
+  background: var(--brand); color: #fff; font-size: 2rem; line-height: 1;
+  box-shadow: 0 4px 12px rgba(0,0,0,.25);
+}
+
+/* Lomake */
+form label { display: block; font-weight: 600; font-size: .95rem; margin-bottom: 12px; }
+form label input { margin-top: 4px; font-weight: 400; }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.actions { display: grid; grid-template-columns: 1fr 2fr; gap: 12px; margin-top: 8px; }
+
+.photo-box { margin-bottom: 16px; }
+form label.photo-picker {
+  display: grid; place-items: center; margin: 0;
+  aspect-ratio: 4 / 3; border: 2px dashed var(--line); border-radius: var(--radius);
+  background: #fafbfc; cursor: pointer; color: var(--muted); font-weight: 500;
+}
+.photo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.photo-tile {
+  position: relative; aspect-ratio: 3 / 4; border-radius: 10px; background: #eef0f3; overflow: hidden;
+}
+.photo-tile .view { width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.photo-tile img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.photo-tile .spin { display: grid; place-items: center; height: 100%; color: var(--muted); font-size: .8rem; }
+.photo-tile .badge {
+  position: absolute; left: 4px; top: 4px; padding: 2px 6px; border-radius: 6px;
+  background: var(--brand); color: #fff; font-size: .7rem; font-weight: 600;
+}
+.photo-tile .tile-btn {
+  position: absolute; width: 36px; height: 36px; border-radius: 50%; border: 0;
+  background: rgba(0,0,0,.6); color: #fff; font-size: 1rem; line-height: 1;
+}
+.photo-tile .remove { right: 4px; top: 4px; }
+.photo-tile .main { left: 4px; bottom: 4px; }
+form label.photo-add {
+  display: grid; place-items: center; margin: 0; aspect-ratio: 3 / 4; text-align: center;
+  border: 2px dashed var(--line); border-radius: 10px; background: #fafbfc;
+  color: var(--muted); font-weight: 500; font-size: .9rem; cursor: pointer;
+}
+.product .pic { position: relative; }
+.product .pic .count {
+  position: absolute; right: 2px; bottom: 2px; padding: 1px 5px; border-radius: 6px;
+  background: rgba(0,0,0,.65); color: #fff; font-size: .7rem; font-weight: 600;
+}
+
+/* Kuva suurena */
+.lightbox {
+  position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.92);
+  display: grid; place-items: center; touch-action: pinch-zoom;
+}
+.lightbox img { max-width: 100vw; max-height: 100vh; max-height: 100dvh; object-fit: contain; }
+.lightbox .close {
+  position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 12px;
+  width: 48px; height: 48px; border-radius: 50%; border: 0;
+  background: rgba(255,255,255,.15); color: #fff; font-size: 1.5rem; line-height: 1;
+}
+.lightbox .loading { position: absolute; bottom: 24px; color: #ccc; font-size: .9rem; }
+.lightbox .nav {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  width: 48px; height: 64px; border: 0; border-radius: 10px;
+  background: rgba(255,255,255,.15); color: #fff; font-size: 2rem; line-height: 1;
+}
+.lightbox .prev { left: 8px; }
+.lightbox .next { right: 8px; }
+.lightbox .counter {
+  position: absolute; top: calc(24px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+  color: #fff; font-size: .9rem;
+}
+
+.toast {
+  position: fixed; left: 50%; bottom: calc(100px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  background: #1b1f24; color: #fff; padding: 12px 16px; border-radius: 10px; max-width: 90vw; z-index: 20;
+}
+.toast.error { background: var(--danger); }
+.drive-link { display: block; text-align: center; margin-top: 16px; color: var(--brand-2); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <h1>Varasto</h1>
+    <button id="reload" class="link">Päivitä</button>
+  </header>
+
+  <!-- Tuotelista -->
+  <section id="view-list" class="view">
+    <div class="searchbar">
+      <input id="search" type="search" placeholder="Hae nimellä, hyllypaikalla tai värillä" autocomplete="off">
+    </div>
+    <p id="list-status" class="muted center"></p>
+    <ul id="product-list" class="products"></ul>
+    <button id="open-add" class="fab" aria-label="Lisää tuote">+</button>
+  </section>
+
+  <!-- Lisäys / muokkaus -->
+  <section id="view-form" class="view" hidden>
+    <form id="product-form" class="card" novalidate>
+      <h2 id="form-title">Lisää tuote</h2>
+      <p id="form-date" class="form-date" hidden></p>
+
+      <div class="photo-box">
+        <input id="f-photo" type="file" accept="image/*" multiple hidden>
+        <label id="photo-placeholder" for="f-photo" class="photo-picker">📷 Ota kuva tai valitse</label>
+        <div id="photo-grid" class="photo-grid" hidden></div>
+      </div>
+
+      <label>Nimi
+        <input id="f-name" name="name" required autocomplete="off">
+      </label>
+
+      <label>Hyllypaikka
+        <input id="f-location" name="location" required autocomplete="off" list="locations" placeholder="esim. A 3">
+      </label>
+      <datalist id="locations"></datalist>
+
+      <div class="row">
+        <label>Määrä
+          <input id="f-qty" name="qty" type="number" inputmode="numeric" min="0" step="1" value="1" required>
+        </label>
+        <label>Väri
+          <input id="f-color" name="color" autocomplete="off" list="colors">
+        </label>
+      </div>
+      <datalist id="colors">
+        <option value="Musta"><option value="Valkoinen"><option value="Harmaa">
+        <option value="Punainen"><option value="Sininen"><option value="Vihreä">
+        <option value="Keltainen"><option value="Oranssi"><option value="Ruskea">
+        <option value="Violetti"><option value="Pinkki"><option value="Beige">
+      </datalist>
+
+      <p id="form-error" class="error" hidden></p>
+
+      <div class="actions">
+        <button type="button" id="cancel" class="secondary">Peruuta</button>
+        <button type="submit" id="save" class="primary">Tallenna</button>
+      </div>
+      <a id="drive-link" class="drive-link" target="_blank" rel="noopener" hidden>Avaa kuva Drivessa</a>
+      <button type="button" id="delete" class="danger" hidden>Poista tuote</button>
+    </form>
+  </section>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <div id="lightbox" class="lightbox" hidden>
+    <img id="lightbox-img" alt="Tuotteen kuva">
+    <span id="lightbox-counter" class="counter" hidden></span>
+    <button type="button" id="lightbox-prev" class="nav prev" aria-label="Edellinen kuva" hidden>‹</button>
+    <button type="button" id="lightbox-next" class="nav next" aria-label="Seuraava kuva" hidden>›</button>
+    <span id="lightbox-loading" class="loading" hidden>Ladataan tarkempaa kuvaa…</span>
+    <button type="button" id="lightbox-close" class="close" aria-label="Sulje">✕</button>
+  </div>
+  <script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const state = { products: [], loadError: "", editing: null, photos: [], photosChanged: false, origFirst: "", busy: false };
+
+  // google.script.run lupauksena
+  function call(fn, ...args) {
+    return new Promise((resolve, reject) => {
+      google.script.run
+        .withSuccessHandler(resolve)
+        .withFailureHandler((e) => reject(e instanceof Error ? e : new Error(e && e.message || String(e))))[fn](...args);
+    });
+  }
+
+  // ---------- Näkymät ----------
+  function show(view) {
+    for (const v of ["list", "form"]) $(`view-${v}`).hidden = v !== view;
+    window.scrollTo(0, 0);
+  }
+
+  function toast(msg, isError) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.classList.toggle("error", !!isError);
+    t.hidden = false;
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => (t.hidden = true), 3000);
+  }
+
+  // ---------- Lista ----------
+  async function refresh() {
+    $("list-status").textContent = "Ladataan…";
+    state.loadError = "";
+    try {
+      state.products = await call("listProducts");
+    } catch (e) {
+      state.loadError = "Lataus epäonnistui: " + e.message;
+    }
+    updateShelfSuggestions();
+    renderList();
+  }
+
+  const norm = (s) => String(s ?? "").toLocaleLowerCase("fi");
+  const sortKey = (p) => [norm(p.location), norm(p.name)].join("\u0000");
+
+  function renderList() {
+    const term = norm($("search").value.trim());
+    const items = state.products
+      .filter((p) => !term || [p.name, p.location, p.color].some((v) => norm(v).includes(term)))
+      .sort((a, b) => sortKey(a).localeCompare(sortKey(b), "fi", { numeric: true }));
+
+    $("list-status").textContent =
+      state.loadError ||
+      (!state.products.length ? "Varasto on tyhjä. Lisää ensimmäinen tuote +-painikkeella." :
+       !items.length ? "Ei hakutuloksia." : "");
+
+    const ul = $("product-list");
+    ul.replaceChildren();
+    for (const p of items) {
+      const li = document.createElement("li");
+      li.className = "product";
+      li.innerHTML = `
+        <span class="thumb"></span>
+        <button class="open" aria-label="Muokkaa">
+          <span class="info"><span class="name"></span><span class="loc"></span><span class="color"></span><span class="date"></span></span>
+        </button>
+        <span class="qty">
+          <button class="dec" aria-label="Vähennä">−</button>
+          <span class="n"></span>
+          <button class="inc" aria-label="Lisää">+</button>
+        </span>`;
+      const th = li.querySelector(".thumb");
+      if (p.thumb && p.thumb.startsWith("data:image/")) {
+        const btn = document.createElement("button");
+        btn.className = "pic"; btn.setAttribute("aria-label", "Näytä kuva suurena");
+        const img = document.createElement("img"); img.src = p.thumb; img.alt = "";
+        btn.appendChild(img);
+        const ids = p.photoIds && p.photoIds.length ? p.photoIds : [p.photoId].filter(Boolean);
+        if (ids.length > 1) {
+          const c = document.createElement("span"); c.className = "count"; c.textContent = ids.length;
+          btn.appendChild(c);
+        }
+        btn.onclick = () => openLightbox(ids.map((id, i) => ({ id, src: i === 0 ? p.thumb : "" })), 0);
+        th.replaceWith(btn);
+      } else { th.className = "noimg"; th.textContent = "📦"; }
+      li.querySelector(".name").textContent = p.name;
+      li.querySelector(".loc").textContent = p.location ? `Hyllypaikka ${p.location}` : "";
+      li.querySelector(".color").textContent = p.color || "";
+      li.querySelector(".date").textContent = p.created ? "Lisätty " + p.created : "";
+      li.querySelector(".n").textContent = p.qty;
+      li.querySelector(".open").onclick = () => openForm(p);
+      li.querySelector(".dec").onclick = () => changeQty(p, -1);
+      li.querySelector(".inc").onclick = () => changeQty(p, +1);
+      ul.appendChild(li);
+    }
+  }
+
+  async function changeQty(p, delta) {
+    if (p.qty <= 0 && delta < 0) return;
+    p.qty = Math.max(0, p.qty + delta);
+    renderList();
+    try {
+      p.qty = await call("changeQty", p.id, delta);
+      renderList();
+    } catch (e) {
+      toast("Määrän tallennus epäonnistui: " + e.message, true);
+      refresh();
+    }
+  }
+
+  $("search").addEventListener("input", renderList);
+  $("open-add").addEventListener("click", () => openForm(null));
+  $("reload").addEventListener("click", refresh);
+
+  function updateShelfSuggestions() {
+    const locs = [...new Set(state.products.map((p) => p.location).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, "fi", { numeric: true }));
+    $("locations").replaceChildren(...locs.map((s) => Object.assign(document.createElement("option"), { value: s })));
+  }
+
+  // ---------- Lomake ----------
+  function openForm(p) {
+    state.editing = p;
+    $("product-form").reset();
+    $("form-error").hidden = true;
+    $("form-title").textContent = p ? "Muokkaa tuotetta" : "Lisää tuote";
+    $("delete").hidden = !p;
+    $("form-date").hidden = !(p && p.created);
+    $("form-date").textContent = p && p.created ? "Lisätty " + p.created : "";
+    $("drive-link").hidden = !(p && p.photoUrl);
+    if (p && p.photoUrl) $("drive-link").href = p.photoUrl;
+    $("f-name").value = p?.name ?? "";
+    $("f-location").value = p?.location ?? "";
+    $("f-qty").value = p?.qty ?? 1;
+    $("f-color").value = p?.color ?? "";
+    const ids = p ? (p.photoIds && p.photoIds.length ? p.photoIds : [p.photoId].filter(Boolean)) : [];
+    state.photos = ids.map((id, i) => ({ id, src: i === 0 ? p.thumb : "" }));
+    state.photosChanged = false;
+    state.origFirst = ids[0] || "";
+    renderPhotos();
+    const forP = p;
+    state.photos.forEach((ph) => {
+      fullPhoto(ph.id).then((url) => {
+        if (state.editing !== forP) return;
+        ph.src = url; ph.full = true;
+        renderPhotos();
+      }).catch(() => {});
+    });
+    show("form");
+  }
+
+  // Lomakkeen kuvat: state.photos = [{ id?, blob?, src, full? }], ensimmäinen on pääkuva
+  function renderPhotos() {
+    const grid = $("photo-grid");
+    const has = state.photos.length > 0;
+    $("photo-placeholder").hidden = has;
+    grid.hidden = !has;
+    grid.replaceChildren();
+    state.photos.forEach((ph, i) => {
+      const tile = document.createElement("div");
+      tile.className = "photo-tile";
+      const view = document.createElement("button");
+      view.type = "button"; view.className = "view"; view.setAttribute("aria-label", "Näytä kuva suurena");
+      if (ph.src) {
+        const img = document.createElement("img"); img.src = ph.src; img.alt = ""; view.appendChild(img);
+      } else {
+        const sp = document.createElement("span"); sp.className = "spin"; sp.textContent = "Ladataan…"; view.appendChild(sp);
+      }
+      view.onclick = () => openLightbox(state.photos.map((x) => ({ id: x.blob ? "" : x.id, src: x.src })), i);
+      tile.appendChild(view);
+      if (i === 0) {
+        const b = document.createElement("span"); b.className = "badge"; b.textContent = "Pääkuva"; tile.appendChild(b);
+      } else {
+        const m = document.createElement("button");
+        m.type = "button"; m.className = "tile-btn main"; m.textContent = "★"; m.setAttribute("aria-label", "Aseta pääkuvaksi");
+        m.onclick = () => { state.photos.unshift(state.photos.splice(i, 1)[0]); state.photosChanged = true; renderPhotos(); };
+        tile.appendChild(m);
+      }
+      const r = document.createElement("button");
+      r.type = "button"; r.className = "tile-btn remove"; r.textContent = "✕"; r.setAttribute("aria-label", "Poista kuva");
+      r.onclick = () => { state.photos.splice(i, 1); state.photosChanged = true; renderPhotos(); };
+      tile.appendChild(r);
+      grid.appendChild(tile);
+    });
+    if (has) {
+      const add = document.createElement("label");
+      add.htmlFor = "f-photo"; add.className = "photo-add"; add.textContent = "📷 Lisää kuva";
+      grid.appendChild(add);
+    }
+  }
+
+  // ---------- Kuva suurena ----------
+  const fullPhotos = new Map(); // photoId -> data-URL, ettei samaa kuvaa ladata uudelleen
+
+  function fullPhoto(photoId) {
+    if (!fullPhotos.has(photoId)) {
+      const pr = call("getPhoto", photoId);
+      fullPhotos.set(photoId, pr);
+      pr.catch(() => fullPhotos.delete(photoId));
+    }
+    return fullPhotos.get(photoId);
+  }
+
+  // items = [{ id, src }]: src näytetään heti (voi olla tyhjä), id:llä haetaan tarkka kuva Drivesta
+  const lbState = { items: [], index: 0, token: 0 };
+
+  function openLightbox(items, index) {
+    if (!items.length) return;
+    lbState.items = items;
+    $("lightbox").hidden = false;
+    showLightboxItem(index);
+  }
+
+  function showLightboxItem(index) {
+    const n = lbState.items.length;
+    lbState.index = (index + n) % n;
+    const it = lbState.items[lbState.index];
+    const img = $("lightbox-img");
+    const token = ++lbState.token;
+    img.hidden = !it.src;
+    if (it.src) img.src = it.src;
+    $("lightbox-counter").hidden = n < 2;
+    $("lightbox-counter").textContent = `${lbState.index + 1} / ${n}`;
+    $("lightbox-prev").hidden = $("lightbox-next").hidden = n < 2;
+    $("lightbox-loading").hidden = !it.id;
+    if (it.id) {
+      fullPhoto(it.id)
+        .then((url) => { if (lbState.token === token) { img.src = url; img.hidden = false; } })
+        .catch(() => {})
+        .finally(() => { if (lbState.token === token) $("lightbox-loading").hidden = true; });
+    }
+  }
+
+  function closeLightbox() { $("lightbox").hidden = true; lbState.token++; }
+  $("lightbox").addEventListener("click", closeLightbox);
+  $("lightbox-prev").addEventListener("click", (e) => { e.stopPropagation(); showLightboxItem(lbState.index - 1); });
+  $("lightbox-next").addEventListener("click", (e) => { e.stopPropagation(); showLightboxItem(lbState.index + 1); });
+  document.addEventListener("keydown", (e) => {
+    if ($("lightbox").hidden) return;
+    if (e.key === "Escape") closeLightbox();
+    if (e.key === "ArrowLeft") showLightboxItem(lbState.index - 1);
+    if (e.key === "ArrowRight") showLightboxItem(lbState.index + 1);
+  });
+  // Pyyhkäisy vasemmalle/oikealle vaihtaa kuvaa
+  let touchX = null;
+  $("lightbox").addEventListener("touchstart", (e) => { touchX = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+  $("lightbox").addEventListener("touchend", (e) => {
+    if (touchX === null || lbState.items.length < 2) return;
+    const dx = e.changedTouches[0].clientX - touchX;
+    touchX = null;
+    if (Math.abs(dx) > 50) showLightboxItem(lbState.index + (dx < 0 ? 1 : -1));
+  });
+
+  $("f-photo").addEventListener("change", async (e) => {
+    const files = [...(e.target.files || [])];
+    e.target.value = "";
+    for (const file of files) {
+      try {
+        const blob = await resizeImage(file, 1600, 0.85);
+        state.photos.push({ blob, src: URL.createObjectURL(blob) });
+        state.photosChanged = true;
+        renderPhotos();
+      } catch (_) {
+        toast("Kuvaa ei voitu lukea: " + file.name, true);
+      }
+    }
+  });
+
+  $("cancel").addEventListener("click", () => show("list"));
+
+  $("product-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (state.busy) return;
+    const name = $("f-name").value.trim();
+    const location = $("f-location").value.trim();
+    const qty = parseInt($("f-qty").value, 10);
+    const err = !name ? "Anna tuotteelle nimi." :
+                !location ? "Anna hyllypaikka." :
+                !(qty >= 0) ? "Määrän pitää olla 0 tai enemmän." : "";
+    if (err) { $("form-error").textContent = err; $("form-error").hidden = false; return; }
+
+    const data = { id: state.editing?.id || "", name, location, qty, color: $("f-color").value.trim() };
+    setBusy(true);
+    try {
+      let photos = null;
+      if (state.photosChanged) {
+        const items = [];
+        for (const ph of state.photos) {
+          if (ph.blob) items.push({ base64: (await blobToDataUrl(ph.blob)).split(",")[1] });
+          else items.push({ id: ph.id });
+        }
+        let thumb = null;
+        const first = state.photos[0];
+        if (first && (first.blob || first.id !== state.origFirst)) {
+          const blob = first.blob || await (await fetch(first.full ? first.src : await fullPhoto(first.id))).blob();
+          thumb = await makeThumb(blob);
+        }
+        photos = { items, thumb };
+      }
+      const saved = await call("saveProduct", data, photos);
+      const i = state.products.findIndex((x) => x.id === saved.id);
+      if (i >= 0) state.products[i] = saved; else state.products.push(saved);
+      updateShelfSuggestions();
+      toast(state.editing ? "Muutokset tallennettu" : "Tuote lisätty");
+      show("list");
+      renderList();
+    } catch (e2) {
+      $("form-error").textContent = "Tallennus epäonnistui: " + e2.message;
+      $("form-error").hidden = false;
+    } finally {
+      setBusy(false);
+    }
+  });
+
+  $("delete").addEventListener("click", async () => {
+    const p = state.editing;
+    if (!p || !confirm(`Poistetaanko "${p.name}"?`)) return;
+    setBusy(true);
+    try {
+      await call("deleteProduct", p.id);
+      state.products = state.products.filter((x) => x.id !== p.id);
+      toast("Tuote poistettu");
+      show("list");
+      renderList();
+    } catch (e) {
+      toast("Poisto epäonnistui: " + e.message, true);
+    } finally {
+      setBusy(false);
+    }
+  });
+
+  function setBusy(b) {
+    state.busy = b;
+    $("save").disabled = b;
+    $("delete").disabled = b;
+    $("save").textContent = b ? "Tallennetaan…" : "Tallenna";
+  }
+
+  // ---------- Kuva-apurit ----------
+  async function makeThumb(blob) {
+    // Taulukon solu vetää enintään 50 000 merkkiä, joten pikkukuva pidetään pienenä.
+    for (const [side, q] of [[200, 0.7], [160, 0.6], [120, 0.5]]) {
+      const url = await blobToDataUrl(await resizeImage(blob, side, q));
+      if (url.length < 45000) return url;
+    }
+    return "";
+  }
+
+  async function resizeImage(fileOrBlob, maxSide, quality) {
+    const bmp = await loadBitmap(fileOrBlob);
+    const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+    const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
+    const canvas = document.createElement("canvas");
+    canvas.width = w; canvas.height = h;
+    canvas.getContext("2d").drawImage(bmp, 0, 0, w, h);
+    return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("toBlob"))), "image/jpeg", quality));
+  }
+
+  async function loadBitmap(blob) {
+    if (window.createImageBitmap) {
+      try { return await createImageBitmap(blob, { imageOrientation: "from-image" }); } catch (_) {}
+    }
+    return new Promise((res, rej) => {
+      const img = new Image();
+      img.onload = () => res(img);
+      img.onerror = rej;
+      img.src = URL.createObjectURL(blob);
+    });
+  }
+
+  function blobToDataUrl(blob) {
+    return new Promise((res) => {
+      const r = new FileReader();
+      r.onload = () => res(r.result);
+      r.readAsDataURL(blob);
+    });
+  }
+
+  refresh();
+})();
+  </script>
+</body>
+</html>
