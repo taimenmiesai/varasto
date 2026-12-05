@@ -179,7 +179,7 @@ form label.photo-add {
   <!-- Tuotelista -->
   <section id="view-list" class="view">
     <div class="searchbar">
-      <input id="search" type="search" placeholder="Hae nimellä, hyllyllä tai värillä" autocomplete="off">
+      <input id="search" type="search" placeholder="Hae nimellä, hyllypaikalla tai värillä" autocomplete="off">
     </div>
     <p id="list-status" class="muted center"></p>
     <ul id="product-list" class="products"></ul>
@@ -202,15 +202,10 @@ form label.photo-add {
         <input id="f-name" name="name" required autocomplete="off">
       </label>
 
-      <div class="row">
-        <label>Hylly
-          <input id="f-shelf" name="shelf" required autocomplete="off" list="shelves">
-        </label>
-        <label>Hyllypaikka
-          <input id="f-slot" name="slot" autocomplete="off">
-        </label>
-      </div>
-      <datalist id="shelves"></datalist>
+      <label>Hyllypaikka
+        <input id="f-location" name="location" required autocomplete="off" list="locations" placeholder="esim. A 3">
+      </label>
+      <datalist id="locations"></datalist>
 
       <div class="row">
         <label>Määrä
@@ -291,12 +286,12 @@ form label.photo-add {
   }
 
   const norm = (s) => String(s ?? "").toLocaleLowerCase("fi");
-  const sortKey = (p) => [norm(p.shelf), norm(p.slot), norm(p.name)].join("\u0000");
+  const sortKey = (p) => [norm(p.location), norm(p.name)].join("\u0000");
 
   function renderList() {
     const term = norm($("search").value.trim());
     const items = state.products
-      .filter((p) => !term || [p.name, p.shelf, p.slot, p.color].some((v) => norm(v).includes(term)))
+      .filter((p) => !term || [p.name, p.location, p.color].some((v) => norm(v).includes(term)))
       .sort((a, b) => sortKey(a).localeCompare(sortKey(b), "fi", { numeric: true }));
 
     $("list-status").textContent =
@@ -334,7 +329,7 @@ form label.photo-add {
         th.replaceWith(btn);
       } else { th.className = "noimg"; th.textContent = "📦"; }
       li.querySelector(".name").textContent = p.name;
-      li.querySelector(".loc").textContent = `Hylly ${p.shelf}` + (p.slot ? ` · paikka ${p.slot}` : "");
+      li.querySelector(".loc").textContent = p.location ? `Hyllypaikka ${p.location}` : "";
       li.querySelector(".color").textContent = p.color || "";
       li.querySelector(".date").textContent = p.created ? "Lisätty " + p.created : "";
       li.querySelector(".n").textContent = p.qty;
@@ -363,8 +358,9 @@ form label.photo-add {
   $("reload").addEventListener("click", refresh);
 
   function updateShelfSuggestions() {
-    const shelves = [...new Set(state.products.map((p) => p.shelf).filter(Boolean))].sort();
-    $("shelves").replaceChildren(...shelves.map((s) => Object.assign(document.createElement("option"), { value: s })));
+    const locs = [...new Set(state.products.map((p) => p.location).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, "fi", { numeric: true }));
+    $("locations").replaceChildren(...locs.map((s) => Object.assign(document.createElement("option"), { value: s })));
   }
 
   // ---------- Lomake ----------
@@ -379,8 +375,7 @@ form label.photo-add {
     $("drive-link").hidden = !(p && p.photoUrl);
     if (p && p.photoUrl) $("drive-link").href = p.photoUrl;
     $("f-name").value = p?.name ?? "";
-    $("f-shelf").value = p?.shelf ?? "";
-    $("f-slot").value = p?.slot ?? "";
+    $("f-location").value = p?.location ?? "";
     $("f-qty").value = p?.qty ?? 1;
     $("f-color").value = p?.color ?? "";
     const ids = p ? (p.photoIds && p.photoIds.length ? p.photoIds : [p.photoId].filter(Boolean)) : [];
@@ -522,14 +517,14 @@ form label.photo-add {
     e.preventDefault();
     if (state.busy) return;
     const name = $("f-name").value.trim();
-    const shelf = $("f-shelf").value.trim();
+    const location = $("f-location").value.trim();
     const qty = parseInt($("f-qty").value, 10);
     const err = !name ? "Anna tuotteelle nimi." :
-                !shelf ? "Anna hylly." :
+                !location ? "Anna hyllypaikka." :
                 !(qty >= 0) ? "Määrän pitää olla 0 tai enemmän." : "";
     if (err) { $("form-error").textContent = err; $("form-error").hidden = false; return; }
 
-    const data = { id: state.editing?.id || "", name, shelf, qty, slot: $("f-slot").value.trim(), color: $("f-color").value.trim() };
+    const data = { id: state.editing?.id || "", name, location, qty, color: $("f-color").value.trim() };
     setBusy(true);
     try {
       let photos = null;

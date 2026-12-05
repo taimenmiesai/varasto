@@ -6,8 +6,10 @@
 
 var SHEET_NAME = 'Tuotteet';
 var FOLDER_NAME = 'varasto';
-var HEADERS = ['ID', 'Nimi', 'Hylly', 'Hyllypaikka', 'Määrä', 'Väri', 'Kuva', 'Kuvien ID:t', 'Lisätty', 'Muokattu', 'Pikkukuva'];
-var COL = { id: 1, name: 2, shelf: 3, slot: 4, qty: 5, color: 6, photoUrl: 7, photoId: 8, created: 9, updated: 10, thumb: 11 };
+var HEADERS = ['ID', 'Nimi', 'Hyllypaikka', 'Hyllypaikka (vanha)', 'Määrä', 'Väri', 'Kuva', 'Kuvien ID:t', 'Lisätty', 'Muokattu', 'Pikkukuva'];
+// Hyllypaikka on yksi kenttä (sarake C). Sarake D on vanhasta Hylly + Hyllypaikka -jaosta,
+// ja sen arvo liitetään lukiessa sarakkeen C perään.
+var COL = { id: 1, name: 2, location: 3, oldSlot: 4, qty: 5, color: 6, photoUrl: 7, photoId: 8, created: 9, updated: 10, thumb: 11 };
 
 function doGet() {
   setup_();
@@ -34,7 +36,7 @@ function listProducts() {
 
 /**
  * Lisää tai päivittää tuotteen.
- * p = { id?, name, shelf, slot, qty, color }
+ * p = { id?, name, location, qty, color }
  * photos = null (kuviin ei kosketa) tai {
  *   items: [{ id: "<Driven tiedostotunnus>" } | { base64: "<JPEG ilman data:-etuliitettä>" }, ...],
  *   thumb: pääkuvan (ensimmäisen) pikkukuva data-URL:na tai null, jos pääkuva ei vaihtunut
@@ -43,10 +45,10 @@ function listProducts() {
  */
 function saveProduct(p, photos) {
   var name = String(p.name || '').trim();
-  var shelf = String(p.shelf || '').trim();
+  var location = String(p.location || '').trim();
   var qty = parseInt(p.qty, 10);
   if (!name) throw new Error('Nimi puuttuu');
-  if (!shelf) throw new Error('Hylly puuttuu');
+  if (!location) throw new Error('Hyllypaikka puuttuu');
   if (!(qty >= 0)) throw new Error('Määrä ei kelpaa');
 
   // Uudet kuvat tallennetaan ennen lukitusta, koska Drive-lähetys voi kestää.
@@ -81,8 +83,8 @@ function saveProduct(p, photos) {
       values[COL.created - 1] = now;
     }
     values[COL.name - 1] = name;
-    values[COL.shelf - 1] = shelf;
-    values[COL.slot - 1] = String(p.slot || '').trim();
+    values[COL.location - 1] = location;
+    values[COL.oldSlot - 1] = '';
     values[COL.qty - 1] = qty;
     values[COL.color - 1] = String(p.color || '').trim();
     values[COL.updated - 1] = now;
@@ -159,8 +161,9 @@ function getSheet_() {
     sheet = ss.insertSheet(SHEET_NAME, 0);
     sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]).setFontWeight('bold');
     sheet.setFrozenRows(1);
-    // Hylly ja hyllypaikka tekstinä, jotta esim. "03" ei muutu numeroksi 3.
+    // Hyllypaikka tekstinä, jotta esim. "03" ei muutu numeroksi 3.
     sheet.getRange('C:D').setNumberFormat('@');
+    sheet.hideColumns(COL.oldSlot);
     sheet.hideColumns(COL.id);
     sheet.hideColumns(COL.photoId);
     sheet.hideColumns(COL.thumb);
@@ -207,8 +210,8 @@ function rowToProduct_(r) {
   return {
     id: String(r[COL.id - 1]),
     name: String(r[COL.name - 1]),
-    shelf: String(r[COL.shelf - 1]),
-    slot: String(r[COL.slot - 1]),
+    location: [r[COL.location - 1], r[COL.oldSlot - 1]].map(function (v) { return String(v).trim(); })
+      .filter(String).join(' '),
     qty: Number(r[COL.qty - 1]) || 0,
     color: String(r[COL.color - 1]),
     photoUrl: String(r[COL.photoUrl - 1]),

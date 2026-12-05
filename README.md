@@ -4,14 +4,15 @@ Puhelimella toimiva varastonhallinta, joka on tehty **Google Sheetsin ja Apps Sc
 Google Cloud -projektia, API-avaimia tai OAuth-asetuksia ei tarvita.
 
 - Tuotteet tallentuvat Google Sheets -taulukon välilehdelle **Tuotteet**
-  (nimi, hylly, hyllypaikka, määrä, väri, linkki kuvaan)
+  (nimi, hyllypaikka, määrä, väri, linkki kuvaan)
 - Kuvat tallentuvat Google Driven kansioon **varasto** (luodaan automaattisesti, jos sitä ei ole)
 
 ## Ominaisuudet
 
-- Tuotteen lisäys: kuva puhelimen kameralla tai galleriasta, nimi, hylly, hyllypaikka, määrä, väri
-- Tuotelista hyllyn ja hyllypaikan mukaan järjestettynä, pikkukuvien kanssa
-- Haku nimellä, hyllyllä, hyllypaikalla tai värillä
+- Tuotteen lisäys: kuva puhelimen kameralla tai galleriasta, nimi, hyllypaikka, määrä, väri
+- Tuotelista hyllypaikan mukaan järjestettynä, pikkukuvien ja lisäyspäivän kanssa
+- Kuvan napautus avaa kuvat koko näytölle (selaus pyyhkäisemällä)
+- Haku nimellä, hyllypaikalla tai värillä
 - Määrän muutos suoraan listasta (− / +)
 - Tuotteen muokkaus ja poisto (vanha kuva siirtyy Driven roskakoriin)
 - Tuotteita voi katsoa ja muokata myös suoraan taulukossa
@@ -70,11 +71,12 @@ Välilehti **Tuotteet**:
 | Sarake | Sisältö |
 |---|---|
 | ID | Tuotteen tunniste (piilotettu) |
-| Nimi, Hylly, Hyllypaikka, Määrä, Väri | Tuotteen tiedot |
-| Kuva | Linkki kuvaan Drivessa |
-| Kuvan ID | Driven tiedostotunnus (piilotettu) |
+| Nimi, Hyllypaikka, Määrä, Väri | Tuotteen tiedot |
+| Hyllypaikka (vanha) | Vanhan Hylly + Hyllypaikka -jaon paikka; liitetään Hyllypaikan perään (piilotettu) |
+| Kuva | Linkki pääkuvaan Drivessa |
+| Kuvien ID:t | Driven tiedostotunnukset pilkulla erotettuna, pääkuva ensin (piilotettu) |
 | Lisätty, Muokattu | Aikaleimat |
-| Pikkukuva | Pieni esikatselukuva listaa varten (piilotettu) |
+| Pikkukuva | Pääkuvan pieni esikatselukuva listaa varten (piilotettu) |
 
 Rivejä voi muokata suoraan taulukossa. Älä muuta ID-saraketta tai sarakkeiden järjestystä.
 Kuvat pienennetään puhelimessa ennen lähetystä (pisin sivu 1600 px).
