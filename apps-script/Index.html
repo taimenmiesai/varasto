@@ -69,8 +69,14 @@ input:focus { outline: 2px solid var(--brand-2); outline-offset: 0; border-color
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px;
   background: none; border: 0; padding: 0; text-align: left; color: inherit;
 }
-.product img, .product .noimg {
-  width: 64px; height: 64px; border-radius: 8px; object-fit: cover; flex: none; background: #eef0f3;
+.product .pic {
+  flex: none; width: 72px; padding: 0; border: 0; background: none; display: grid; place-items: center;
+}
+.product .pic img {
+  display: block; width: 72px; height: auto; max-height: 128px; object-fit: contain; border-radius: 6px;
+}
+.product .noimg {
+  width: 72px; height: 72px; border-radius: 8px; flex: none; background: #eef0f3;
   display: grid; place-items: center; font-size: 28px;
 }
 .info { display: flex; flex-direction: column; min-width: 0; }
@@ -95,14 +101,31 @@ form label input { margin-top: 4px; font-weight: 400; }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .actions { display: grid; grid-template-columns: 1fr 2fr; gap: 12px; margin-top: 8px; }
 
-.photo-picker {
-  position: relative; display: grid !important; place-items: center;
+.photo-box { margin-bottom: 16px; }
+form label.photo-picker {
+  display: grid; place-items: center; margin: 0;
   aspect-ratio: 4 / 3; border: 2px dashed var(--line); border-radius: var(--radius);
-  background: #fafbfc; overflow: hidden; margin-bottom: 16px; cursor: pointer;
-  color: var(--muted); font-weight: 500;
+  background: #fafbfc; cursor: pointer; color: var(--muted); font-weight: 500;
 }
-.photo-picker input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-.photo-picker img { width: 100%; height: 100%; object-fit: cover; }
+#photo-preview {
+  display: block; width: 100%; height: auto; max-height: 60vh; object-fit: contain;
+  border-radius: var(--radius); background: #eef0f3; cursor: zoom-in;
+}
+.photo-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }
+form .photo-actions .secondary { display: grid; place-items: center; margin: 0; font-weight: 600; cursor: pointer; }
+
+/* Kuva suurena */
+.lightbox {
+  position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.92);
+  display: grid; place-items: center; touch-action: pinch-zoom;
+}
+.lightbox img { max-width: 100vw; max-height: 100vh; max-height: 100dvh; object-fit: contain; }
+.lightbox .close {
+  position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 12px;
+  width: 48px; height: 48px; border-radius: 50%; border: 0;
+  background: rgba(255,255,255,.15); color: #fff; font-size: 1.5rem; line-height: 1;
+}
+.lightbox .loading { position: absolute; bottom: 24px; color: #ccc; font-size: .9rem; }
 
 .toast {
   position: fixed; left: 50%; bottom: calc(100px + env(safe-area-inset-bottom)); transform: translateX(-50%);
@@ -133,11 +156,15 @@ form label input { margin-top: 4px; font-weight: 400; }
     <form id="product-form" class="card" novalidate>
       <h2 id="form-title">Lisää tuote</h2>
 
-      <label class="photo-picker">
-        <input id="f-photo" type="file" accept="image/*">
-        <img id="photo-preview" alt="" hidden>
-        <span id="photo-placeholder">📷 Ota kuva tai valitse</span>
-      </label>
+      <div class="photo-box">
+        <input id="f-photo" type="file" accept="image/*" hidden>
+        <label id="photo-placeholder" for="f-photo" class="photo-picker">📷 Ota kuva tai valitse</label>
+        <img id="photo-preview" alt="Tuotteen kuva" hidden>
+        <div id="photo-actions" class="photo-actions" hidden>
+          <button type="button" id="photo-zoom" class="secondary">🔍 Näytä suurena</button>
+          <label for="f-photo" class="secondary">📷 Vaihda kuva</label>
+        </div>
+      </div>
 
       <label>Nimi
         <input id="f-name" name="name" required autocomplete="off">
@@ -180,6 +207,12 @@ form label input { margin-top: 4px; font-weight: 400; }
   </section>
 
   <div id="toast" class="toast" hidden></div>
+
+  <div id="lightbox" class="lightbox" hidden>
+    <img id="lightbox-img" alt="Tuotteen kuva">
+    <span id="lightbox-loading" class="loading" hidden>Ladataan tarkempaa kuvaa…</span>
+    <button type="button" id="lightbox-close" class="close" aria-label="Sulje">✕</button>
+  </div>
   <script>
 (function () {
   const $ = (id) => document.getElementById(id);
@@ -242,8 +275,8 @@ form label input { margin-top: 4px; font-weight: 400; }
       const li = document.createElement("li");
       li.className = "product";
       li.innerHTML = `
+        <span class="thumb"></span>
         <button class="open" aria-label="Muokkaa">
-          <span class="thumb"></span>
           <span class="info"><span class="name"></span><span class="loc"></span><span class="color"></span></span>
         </button>
         <span class="qty">
@@ -253,7 +286,12 @@ form label input { margin-top: 4px; font-weight: 400; }
         </span>`;
       const th = li.querySelector(".thumb");
       if (p.thumb && p.thumb.startsWith("data:image/")) {
-        const img = document.createElement("img"); img.src = p.thumb; img.alt = ""; th.replaceWith(img);
+        const btn = document.createElement("button");
+        btn.className = "pic"; btn.setAttribute("aria-label", "Näytä kuva suurena");
+        const img = document.createElement("img"); img.src = p.thumb; img.alt = "";
+        btn.appendChild(img);
+        btn.onclick = () => openLightbox(p.thumb, p.photoId);
+        th.replaceWith(btn);
       } else { th.className = "noimg"; th.textContent = "📦"; }
       li.querySelector(".name").textContent = p.name;
       li.querySelector(".loc").textContent = `Hylly ${p.shelf}` + (p.slot ? ` · paikka ${p.slot}` : "");
@@ -305,7 +343,7 @@ form label input { margin-top: 4px; font-weight: 400; }
     $("f-color").value = p?.color ?? "";
     setPreview(p?.thumb || null);
     if (p?.photoId) {
-      call("getPhoto", p.photoId).then((url) => {
+      fullPhoto(p.photoId).then((url) => {
         if (state.editing === p && !state.photoBlob) setPreview(url);
       }).catch(() => {});
     }
@@ -314,9 +352,47 @@ form label input { margin-top: 4px; font-weight: 400; }
 
   function setPreview(src) {
     $("photo-preview").hidden = !src;
+    $("photo-actions").hidden = !src;
     $("photo-placeholder").hidden = !!src;
     if (src) $("photo-preview").src = src;
   }
+
+  // ---------- Kuva suurena ----------
+  const fullPhotos = new Map(); // photoId -> data-URL, ettei samaa kuvaa ladata uudelleen
+
+  function fullPhoto(photoId) {
+    if (!fullPhotos.has(photoId)) {
+      const pr = call("getPhoto", photoId);
+      fullPhotos.set(photoId, pr);
+      pr.catch(() => fullPhotos.delete(photoId));
+    }
+    return fullPhotos.get(photoId);
+  }
+
+  function openLightbox(src, photoId) {
+    if (!src) return;
+    const lb = $("lightbox"), img = $("lightbox-img");
+    img.src = src;
+    lb.hidden = false;
+    const token = (openLightbox.token = (openLightbox.token || 0) + 1);
+    if (photoId) {
+      $("lightbox-loading").hidden = false;
+      fullPhoto(photoId)
+        .then((url) => { if (openLightbox.token === token && !lb.hidden) img.src = url; })
+        .catch(() => {})
+        .finally(() => { if (openLightbox.token === token) $("lightbox-loading").hidden = true; });
+    } else {
+      $("lightbox-loading").hidden = true;
+    }
+  }
+
+  function closeLightbox() { $("lightbox").hidden = true; openLightbox.token++; }
+  $("lightbox").addEventListener("click", closeLightbox);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeLightbox(); });
+
+  const zoomPreview = () => openLightbox($("photo-preview").src, null);
+  $("photo-preview").addEventListener("click", zoomPreview);
+  $("photo-zoom").addEventListener("click", zoomPreview);
 
   $("f-photo").addEventListener("change", async (e) => {
     const file = e.target.files?.[0];
