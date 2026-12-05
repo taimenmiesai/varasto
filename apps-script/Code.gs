@@ -6,7 +6,7 @@
 
 var SHEET_NAME = 'Tuotteet';
 var FOLDER_NAME = 'varasto';
-var HEADERS = ['ID', 'Nimi', 'Hylly', 'Hyllypaikka', 'Määrä', 'Väri', 'Kuva', 'Kuvan ID', 'Lisätty', 'Muokattu', 'Pikkukuva'];
+var HEADERS = ['ID', 'Nimi', 'Hylly', 'Hyllypaikka', 'Määrä', 'Väri', 'Kuva', 'Kuvien ID:t', 'Lisätty', 'Muokattu', 'Pikkukuva'];
 var COL = { id: 1, name: 2, shelf: 3, slot: 4, qty: 5, color: 6, photoUrl: 7, photoId: 8, created: 9, updated: 10, thumb: 11 };
 
 function doGet() {
@@ -35,9 +35,13 @@ function listProducts() {
 /**
  * Lisää tai päivittää tuotteen.
  * p = { id?, name, shelf, slot, qty, color }
- * photo = { base64, thumb } tai null (base64 = JPEG ilman data:-etuliitettä, thumb = data-URL)
+ * photos = null (kuviin ei kosketa) tai {
+ *   items: [{ id: "<Driven tiedostotunnus>" } | { base64: "<JPEG ilman data:-etuliitettä>" }, ...],
+ *   thumb: pääkuvan (ensimmäisen) pikkukuva data-URL:na tai null, jos pääkuva ei vaihtunut
+ * }
+ * Kuvien järjestys säilyy; ensimmäinen on pääkuva, jonka pikkukuva näkyy listassa.
  */
-function saveProduct(p, photo) {
+function saveProduct(p, photos) {
   var name = String(p.name || '').trim();
   var shelf = String(p.shelf || '').trim();
   var qty = parseInt(p.qty, 10);
@@ -45,12 +49,19 @@ function saveProduct(p, photo) {
   if (!shelf) throw new Error('Hylly puuttuu');
   if (!(qty >= 0)) throw new Error('Määrä ei kelpaa');
 
-  // Kuva tallennetaan ennen lukitusta, koska Drive-lähetys voi kestää.
-  var newFile = null;
-  if (photo && photo.base64) {
-    var bytes = Utilities.base64Decode(photo.base64);
-    var fileName = safeName_(name) + '_' + Utilities.formatDate(new Date(), 'Europe/Helsinki', 'yyyyMMdd-HHmmss') + '.jpg';
-    newFile = getFolder_().createFile(Utilities.newBlob(bytes, 'image/jpeg', fileName));
+  // Uudet kuvat tallennetaan ennen lukitusta, koska Drive-lähetys voi kestää.
+  var newIds = null;
+  if (photos && photos.items) {
+    var folder = null;
+    var stamp = Utilities.formatDate(new Date(), 'Europe/Helsinki', 'yyyyMMdd-HHmmss');
+    newIds = photos.items.map(function (it, i) {
+      if (it.id) return String(it.id);
+      if (!it.base64) return '';
+      folder = folder || getFolder_();
+      var bytes = Utilities.base64Decode(it.base64);
+      var fileName = safeName_(name) + '_' + stamp + '_' + (i + 1) + '.jpg';
+      return folder.createFile(Utilities.newBlob(bytes, 'image/jpeg', fileName)).getId();
+    }).filter(String);
   }
 
   var lock = LockService.getScriptLock();
@@ -59,11 +70,11 @@ function saveProduct(p, photo) {
     var sheet = getSheet_();
     var now = new Date();
     var row = p.id ? findRow_(sheet, p.id) : -1;
-    var oldPhotoId = '';
+    var oldIds = [];
     var values;
     if (row > 0) {
       values = sheet.getRange(row, 1, 1, HEADERS.length).getValues()[0];
-      oldPhotoId = values[COL.photoId - 1];
+      oldIds = splitIds_(values[COL.photoId - 1]);
     } else {
       values = new Array(HEADERS.length).fill('');
       values[COL.id - 1] = Utilities.getUuid();
@@ -75,17 +86,20 @@ function saveProduct(p, photo) {
     values[COL.qty - 1] = qty;
     values[COL.color - 1] = String(p.color || '').trim();
     values[COL.updated - 1] = now;
-    if (newFile) {
-      values[COL.photoUrl - 1] = newFile.getUrl();
-      values[COL.photoId - 1] = newFile.getId();
-      values[COL.thumb - 1] = photo.thumb || '';
+    if (newIds) {
+      values[COL.photoId - 1] = newIds.join(',');
+      values[COL.photoUrl - 1] = newIds.length ? 'https://drive.google.com/file/d/' + newIds[0] + '/view' : '';
+      if (!newIds.length) values[COL.thumb - 1] = '';
+      else if (photos.thumb) values[COL.thumb - 1] = photos.thumb;
     }
     if (row > 0) {
       sheet.getRange(row, 1, 1, HEADERS.length).setValues([values]);
     } else {
       sheet.appendRow(values);
     }
-    if (newFile && oldPhotoId) trashFile_(oldPhotoId);
+    if (newIds) {
+      oldIds.forEach(function (id) { if (newIds.indexOf(id) < 0) trashFile_(id); });
+    }
     return rowToProduct_(values);
   } finally {
     lock.releaseLock();
@@ -116,9 +130,9 @@ function deleteProduct(id) {
     var sheet = getSheet_();
     var row = findRow_(sheet, id);
     if (row < 0) return false;
-    var photoId = sheet.getRange(row, COL.photoId).getValue();
+    var ids = splitIds_(sheet.getRange(row, COL.photoId).getValue());
     sheet.deleteRow(row);
-    if (photoId) trashFile_(photoId);
+    ids.forEach(trashFile_);
     return true;
   } finally {
     lock.releaseLock();
@@ -184,7 +198,12 @@ function findRow_(sheet, id) {
   return -1;
 }
 
+function splitIds_(v) {
+  return String(v || '').split(',').map(function (x) { return x.trim(); }).filter(String);
+}
+
 function rowToProduct_(r) {
+  var ids = splitIds_(r[COL.photoId - 1]);
   return {
     id: String(r[COL.id - 1]),
     name: String(r[COL.name - 1]),
@@ -193,7 +212,8 @@ function rowToProduct_(r) {
     qty: Number(r[COL.qty - 1]) || 0,
     color: String(r[COL.color - 1]),
     photoUrl: String(r[COL.photoUrl - 1]),
-    photoId: String(r[COL.photoId - 1]),
+    photoId: ids[0] || '',
+    photoIds: ids,
     thumb: String(r[COL.thumb - 1])
   };
 }
