@@ -214,8 +214,15 @@ function rowToProduct_(r) {
     photoUrl: String(r[COL.photoUrl - 1]),
     photoId: ids[0] || '',
     photoIds: ids,
-    thumb: String(r[COL.thumb - 1])
+    thumb: String(r[COL.thumb - 1]),
+    created: formatDay_(r[COL.created - 1])
   };
+}
+
+/** Päivämäärä muodossa päivä.kuukausi.vuosi, esim. 5.12.2026 */
+function formatDay_(d) {
+  if (!d || typeof d.getTime !== 'function' || isNaN(d.getTime())) return '';
+  return Utilities.formatDate(d, 'Europe/Helsinki', 'd.M.yyyy');
 }
 
 function trashFile_(id) {

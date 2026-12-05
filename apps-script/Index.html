@@ -82,6 +82,9 @@ input:focus { outline: 2px solid var(--brand-2); outline-offset: 0; border-color
 .info { display: flex; flex-direction: column; min-width: 0; }
 .info .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .info .loc, .info .color { font-size: .9rem; color: var(--muted); }
+.info .date { font-size: .8rem; color: var(--muted); }
+.info .date:empty, .info .color:empty { display: none; }
+.form-date { margin: -8px 0 12px; font-size: .9rem; color: var(--muted); }
 .qty { display: flex; align-items: center; gap: 4px; flex: none; }
 .qty button {
   width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: #fff; font-size: 1.25rem; line-height: 1;
@@ -187,6 +190,7 @@ form label.photo-add {
   <section id="view-form" class="view" hidden>
     <form id="product-form" class="card" novalidate>
       <h2 id="form-title">Lisää tuote</h2>
+      <p id="form-date" class="form-date" hidden></p>
 
       <div class="photo-box">
         <input id="f-photo" type="file" accept="image/*" multiple hidden>
@@ -308,7 +312,7 @@ form label.photo-add {
       li.innerHTML = `
         <span class="thumb"></span>
         <button class="open" aria-label="Muokkaa">
-          <span class="info"><span class="name"></span><span class="loc"></span><span class="color"></span></span>
+          <span class="info"><span class="name"></span><span class="loc"></span><span class="color"></span><span class="date"></span></span>
         </button>
         <span class="qty">
           <button class="dec" aria-label="Vähennä">−</button>
@@ -332,6 +336,7 @@ form label.photo-add {
       li.querySelector(".name").textContent = p.name;
       li.querySelector(".loc").textContent = `Hylly ${p.shelf}` + (p.slot ? ` · paikka ${p.slot}` : "");
       li.querySelector(".color").textContent = p.color || "";
+      li.querySelector(".date").textContent = p.created ? "Lisätty " + p.created : "";
       li.querySelector(".n").textContent = p.qty;
       li.querySelector(".open").onclick = () => openForm(p);
       li.querySelector(".dec").onclick = () => changeQty(p, -1);
@@ -369,6 +374,8 @@ form label.photo-add {
     $("form-error").hidden = true;
     $("form-title").textContent = p ? "Muokkaa tuotetta" : "Lisää tuote";
     $("delete").hidden = !p;
+    $("form-date").hidden = !(p && p.created);
+    $("form-date").textContent = p && p.created ? "Lisätty " + p.created : "";
     $("drive-link").hidden = !(p && p.photoUrl);
     if (p && p.photoUrl) $("drive-link").href = p.photoUrl;
     $("f-name").value = p?.name ?? "";
